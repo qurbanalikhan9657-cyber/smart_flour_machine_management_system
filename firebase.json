@@ -1,0 +1,28 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "smart-flour-mill-management",
+          "appId": "1:472996280693:android:c1e1927009c17869597b3c",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "smart-flour-mill-management",
+          "configurations": {
+            "android": "1:472996280693:android:c1e1927009c17869597b3c",
+            "ios": "1:472996280693:ios:a194e38e7ff9ef6f597b3c",
+            "macos": "1:472996280693:ios:a194e38e7ff9ef6f597b3c",
+            "web": "1:472996280693:web:521602430445fe24597b3c",
+            "windows": "1:472996280693:web:fcbc82c80fa7f07f597b3c"
+          }
+        }
+      }
+    }
+  }
+}

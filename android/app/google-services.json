@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "472996280693",
+    "project_id": "smart-flour-mill-management",
+    "storage_bucket": "smart-flour-mill-management.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:472996280693:android:c1e1927009c17869597b3c",
+        "android_client_info": {
+          "package_name": "com.example.smart_flour_machine_management_system"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDxIIwbkusKkerfsG5NM9hb2b_4KRa8aZw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

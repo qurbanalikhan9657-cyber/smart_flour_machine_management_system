@@ -1,0 +1,69 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper function: Checks if the user is logged in
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // 1. Connection Verification Collection
+    match /test_connection/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 2. User Profiles & Roles
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 3. Wheat Processing Tokens
+    match /tokens/{tokenId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 4. Flour Sales (Cash & Credit)
+    match /flourSales/{saleId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 5. Stock Items & History
+    match /stockItems/{itemId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /stockTransactions/{txId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 6. Customers & Credit (Udhaar) Accounts
+    match /customers/{customerId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /creditTransactions/{txId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /deposits/{depositId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 7. Operating Expenses
+    match /expenses/{expenseId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 8. Suppliers & Purchases
+    match /suppliers/{supplierId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /purchases/{purchaseId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // 9. Mill Settings & Business Profile
+    match /settings/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+  }
+}
