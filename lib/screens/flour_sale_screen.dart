@@ -276,52 +276,51 @@ class _NewSaleSheetState extends State<_NewSaleSheet> {
 
             const SizedBox(height: 12),
 
-            // If Credit, offer Customer selection from database
-            if (_isCredit) ...[
-              StreamBuilder<List<Customer>>(
-                stream: DatabaseService().getCustomersStream(),
-                builder: (context, snapshot) {
-                  final customers = snapshot.data ?? [];
-                  if (customers.isEmpty) {
-                    return const SizedBox.shrink();
-                  }
+            // Customer selection (Available for both Cash and Credit sales)
+            StreamBuilder<List<Customer>>(
+              stream: DatabaseService().getCustomersStream(),
+              builder: (context, snapshot) {
+                final customers = snapshot.data ?? [];
+                if (customers.isEmpty) {
+                  return const SizedBox.shrink();
+                }
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DropdownButtonFormField<String>(
-                        decoration: const InputDecoration(
-                          labelText: 'Select Existing Customer',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.person_search),
-                        ),
-                        initialValue: _selectedCustomerId,
-                        items: [
-                          const DropdownMenuItem(value: null, child: Text('[+] Type New Customer Below')),
-                          ...customers.map(
-                            (c) => DropdownMenuItem(
-                              value: c.id,
-                              child: Text('${c.name} (${c.phone}) - Bal: Rs.${c.outstandingBalance.toStringAsFixed(0)}'),
-                            ),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          setState(() {
-                            _selectedCustomerId = val;
-                            if (val != null) {
-                              final match = customers.firstWhere((c) => c.id == val);
-                              _customerNameController.text = match.name;
-                              _customerPhoneController.text = match.phone;
-                            }
-                          });
-                        },
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      decoration: const InputDecoration(
+                        labelText: 'Select Existing Customer',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.person_search),
+                        isDense: true,
                       ),
-                      const SizedBox(height: 12),
-                    ],
-                  );
-                },
-              ),
-            ],
+                      initialValue: _selectedCustomerId,
+                      items: [
+                        const DropdownMenuItem(value: null, child: Text('[+] Type New Customer Below')),
+                        ...customers.map(
+                          (c) => DropdownMenuItem(
+                            value: c.id,
+                            child: Text('${c.name} (${c.phone}) - Udhaar: Rs.${c.outstandingBalance.toStringAsFixed(0)}'),
+                          ),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        setState(() {
+                          _selectedCustomerId = val;
+                          if (val != null) {
+                            final match = customers.firstWhere((c) => c.id == val);
+                            _customerNameController.text = match.name;
+                            _customerPhoneController.text = match.phone;
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                );
+              },
+            ),
 
             TextField(
               controller: _customerNameController,

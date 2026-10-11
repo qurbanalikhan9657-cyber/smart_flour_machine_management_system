@@ -50,18 +50,32 @@ class DatabaseService {
   Future<String> createWheatToken(WheatToken token) async {
     final tokenRef = _db.collection('tokens').doc();
     final flourStockRef = _db.collection('stockItems').doc('flour');
+    final DocumentReference<Map<String, dynamic>>? custRef = (token.isCredit && token.customerId != null && token.customerId!.isNotEmpty)
+        ? _db.collection('customers').doc(token.customerId)
+        : null;
 
     await _db.runTransaction((transaction) async {
-      // 1. Write the token
+      // 1. ALL READS FIRST (Mandatory in Cloud Firestore transactions)
+      DocumentSnapshot<Map<String, dynamic>>? stockDoc;
+      if (token.flourCutAddedToStock && token.flourCutKg > 0) {
+        stockDoc = await transaction.get(flourStockRef);
+      }
+
+      DocumentSnapshot<Map<String, dynamic>>? custDoc;
+      if (custRef != null) {
+        custDoc = await transaction.get(custRef);
+      }
+
+      // 2. ALL WRITES AFTER READS
+      // 2a. Write the token document
       transaction.set(tokenRef, token.toMap());
 
-      // 2. If flour cut is taken as flour, update flour stock
+      // 2b. If flour cut is taken as flour, add it to general mill flour stock
       if (token.flourCutAddedToStock && token.flourCutKg > 0) {
-        final stockDoc = await transaction.get(flourStockRef);
-
         double currentQty = 0.0;
-        if (stockDoc.exists) {
-          currentQty = (stockDoc.data()?['availableQuantity'] ?? 0.0).toDouble();
+        if (stockDoc != null && stockDoc.exists) {
+          final data = stockDoc.data();
+          currentQty = (data?['availableQuantity'] ?? 0.0).toDouble();
         }
 
         final newQty = currentQty + token.flourCutKg;
@@ -85,43 +99,40 @@ class DatabaseService {
           'type': 'production',
           'quantityChange': token.flourCutKg,
           'balanceAfter': newQty,
-          'reason': 'Wheat Token #${token.tokenNumber}',
+          'reason': 'Wheat Token #${token.tokenNumber} Flour Cut',
           'dateTime': Timestamp.fromDate(token.dateTime),
           'performedBy': token.createdBy.isNotEmpty ? token.createdBy : (currentUserId ?? ''),
           'createdAt': FieldValue.serverTimestamp(),
         });
       }
 
-      // 3. If processing charges are taken on credit (Udhaar)
-      if (token.isCredit && token.customerId != null && token.customerId!.isNotEmpty) {
-        final custRef = _db.collection('customers').doc(token.customerId);
-        final custDoc = await transaction.get(custRef);
-        if (custDoc.exists) {
-          final oldCredit = (custDoc.data()?['totalCredit'] ?? 0.0).toDouble();
-          final oldBalance = (custDoc.data()?['outstandingBalance'] ?? 0.0).toDouble();
+      // 2c. If processing charges are taken on credit (Udhaar), update customer ledger
+      if (custDoc != null && custDoc.exists) {
+        final custData = custDoc.data();
+        final oldCredit = (custData?['totalCredit'] ?? 0.0).toDouble();
+        final oldBalance = (custData?['outstandingBalance'] ?? 0.0).toDouble();
 
-          final newCredit = oldCredit + token.totalCashToPay;
-          final newBalance = oldBalance + token.totalCashToPay;
+        final newCredit = oldCredit + token.totalCashToPay;
+        final newBalance = oldBalance + token.totalCashToPay;
 
-          transaction.update(custRef, {
-            'totalCredit': newCredit,
-            'outstandingBalance': newBalance,
-          });
+        transaction.update(custRef!, {
+          'totalCredit': newCredit,
+          'outstandingBalance': newBalance,
+        });
 
-          final creditTxRef = _db.collection('creditTransactions').doc();
-          transaction.set(creditTxRef, {
-            'customerId': token.customerId,
-            'customerName': token.customerName,
-            'type': 'credit_given',
-            'amount': token.totalCashToPay,
-            'balanceAfter': newBalance,
-            'note': 'Wheat Token #${token.tokenNumber}: ${token.wheatQuantityKg} kg processing',
-            'paymentMethod': 'Credit (Udhaar)',
-            'dateTime': Timestamp.fromDate(token.dateTime),
-            'recordedBy': token.createdBy.isNotEmpty ? token.createdBy : (_auth.currentUser?.email ?? ''),
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        }
+        final creditTxRef = _db.collection('creditTransactions').doc();
+        transaction.set(creditTxRef, {
+          'customerId': token.customerId,
+          'customerName': token.customerName,
+          'type': 'credit_given',
+          'amount': token.totalCashToPay,
+          'balanceAfter': newBalance,
+          'note': 'Wheat Token #${token.tokenNumber}: ${token.wheatQuantityKg} kg processing',
+          'paymentMethod': 'Credit (Udhaar)',
+          'dateTime': Timestamp.fromDate(token.dateTime),
+          'recordedBy': token.createdBy.isNotEmpty ? token.createdBy : (_auth.currentUser?.email ?? ''),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
       }
     });
 
@@ -140,37 +151,48 @@ class DatabaseService {
 
   // ================= 3. FLOUR SALES =================
 
-  /// Records normal flour sale, decrements stock, and updates customer credit if applicable
+  /// Records flour sale, decrements stock, and updates customer credit if applicable
   Future<String> recordFlourSale(FlourSale sale) async {
     final saleRef = _db.collection('flourSales').doc();
     final flourStockRef = _db.collection('stockItems').doc('flour');
+    final DocumentReference<Map<String, dynamic>>? custRef = (sale.isCredit && sale.customerId != null && sale.customerId!.isNotEmpty)
+        ? _db.collection('customers').doc(sale.customerId)
+        : null;
 
     await _db.runTransaction((transaction) async {
+      // 1. ALL READS FIRST (Mandatory in Cloud Firestore transactions)
       final stockDoc = await transaction.get(flourStockRef);
+
+      DocumentSnapshot<Map<String, dynamic>>? custDoc;
+      if (custRef != null) {
+        custDoc = await transaction.get(custRef);
+      }
+
       double currentStock = 0.0;
       if (stockDoc.exists) {
-        currentStock = (stockDoc.data()?['availableQuantity'] ?? 0.0).toDouble();
+        final stockData = stockDoc.data();
+        currentStock = (stockData?['availableQuantity'] ?? 0.0).toDouble();
       }
 
-      // Check stock sufficiency
-      if (currentStock < sale.quantityKg) {
-        throw Exception(
-          'Insufficient flour stock! Available: ${currentStock.toStringAsFixed(1)} kg, Requested: ${sale.quantityKg.toStringAsFixed(1)} kg',
-        );
-      }
+      final newStock = (currentStock - sale.quantityKg) < 0 ? 0.0 : (currentStock - sale.quantityKg);
 
-      final newStock = currentStock - sale.quantityKg;
-
-      // 1. Record sale
+      // 2. ALL WRITES AFTER READS
+      // 2a. Record sale
       transaction.set(saleRef, sale.toMap());
 
-      // 2. Decrement flour stock
-      transaction.update(flourStockRef, {
-        'availableQuantity': newStock,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      // 2b. Decrement flour stock
+      transaction.set(
+        flourStockRef,
+        {
+          'name': 'Flour',
+          'unit': 'kg',
+          'availableQuantity': newStock,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
 
-      // 3. Log stock transaction
+      // 2c. Log stock transaction
       final txRef = _db.collection('stockTransactions').doc();
       transaction.set(txRef, {
         'itemId': 'flour',
@@ -184,36 +206,33 @@ class DatabaseService {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      // 4. If credit sale, update customer balance
-      if (sale.isCredit && sale.customerId != null && sale.customerId!.isNotEmpty) {
-        final custRef = _db.collection('customers').doc(sale.customerId);
-        final custDoc = await transaction.get(custRef);
-        if (custDoc.exists) {
-          final oldCredit = (custDoc.data()?['totalCredit'] ?? 0.0).toDouble();
-          final oldBalance = (custDoc.data()?['outstandingBalance'] ?? 0.0).toDouble();
+      // 2d. If credit sale, update customer balance and ledger
+      if (custDoc != null && custDoc.exists) {
+        final custData = custDoc.data();
+        final oldCredit = (custData?['totalCredit'] ?? 0.0).toDouble();
+        final oldBalance = (custData?['outstandingBalance'] ?? 0.0).toDouble();
 
-          final newCredit = oldCredit + sale.totalAmount;
-          final newBalance = oldBalance + sale.totalAmount;
+        final newCredit = oldCredit + sale.totalAmount;
+        final newBalance = oldBalance + sale.totalAmount;
 
-          transaction.update(custRef, {
-            'totalCredit': newCredit,
-            'outstandingBalance': newBalance,
-          });
+        transaction.update(custRef!, {
+          'totalCredit': newCredit,
+          'outstandingBalance': newBalance,
+        });
 
-          final creditTxRef = _db.collection('creditTransactions').doc();
-          transaction.set(creditTxRef, {
-            'customerId': sale.customerId,
-            'customerName': sale.customerName,
-            'type': 'credit_given',
-            'amount': sale.totalAmount,
-            'balanceAfter': newBalance,
-            'note': 'Flour Sale: ${sale.quantityKg} kg @ Rs. ${sale.ratePerKg.toStringAsFixed(0)}',
-            'paymentMethod': 'Credit (Udhaar)',
-            'dateTime': Timestamp.fromDate(sale.dateTime),
-            'recordedBy': sale.createdBy.isNotEmpty ? sale.createdBy : (_auth.currentUser?.email ?? ''),
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        }
+        final creditTxRef = _db.collection('creditTransactions').doc();
+        transaction.set(creditTxRef, {
+          'customerId': sale.customerId,
+          'customerName': sale.customerName,
+          'type': 'credit_given',
+          'amount': sale.totalAmount,
+          'balanceAfter': newBalance,
+          'note': 'Flour Sale: ${sale.quantityKg} kg @ Rs. ${sale.ratePerKg.toStringAsFixed(0)}',
+          'paymentMethod': 'Credit (Udhaar)',
+          'dateTime': Timestamp.fromDate(sale.dateTime),
+          'recordedBy': sale.createdBy.isNotEmpty ? sale.createdBy : (_auth.currentUser?.email ?? ''),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
       }
     });
 

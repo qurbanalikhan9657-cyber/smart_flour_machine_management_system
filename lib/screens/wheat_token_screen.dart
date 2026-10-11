@@ -452,49 +452,48 @@ class _NewTokenSheetState extends State<_NewTokenSheet> {
 
             const SizedBox(height: 12),
 
-            // Customer Selector if credit
-            if (_isCredit) ...[
-              StreamBuilder<List<Customer>>(
-                stream: DatabaseService().getCustomersStream(),
-                builder: (context, snapshot) {
-                  final customers = snapshot.data ?? [];
-                  if (customers.isEmpty) return const SizedBox.shrink();
+            // Customer Selector (Available for both cash & udhaar)
+            StreamBuilder<List<Customer>>(
+              stream: DatabaseService().getCustomersStream(),
+              builder: (context, snapshot) {
+                final customers = snapshot.data ?? [];
+                if (customers.isEmpty) return const SizedBox.shrink();
 
-                  return Column(
-                    children: [
-                      DropdownButtonFormField<String>(
-                        decoration: const InputDecoration(
-                          labelText: 'Select Existing Customer',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.person_search),
-                        ),
-                        initialValue: _selectedCustomerId,
-                        items: [
-                          const DropdownMenuItem(value: null, child: Text('[+] Type New Customer Below')),
-                          ...customers.map(
-                            (c) => DropdownMenuItem(
-                              value: c.id,
-                              child: Text('${c.name} (${c.phone}) - Bal: Rs.${c.outstandingBalance.toStringAsFixed(0)}'),
-                            ),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          setState(() {
-                            _selectedCustomerId = val;
-                            if (val != null) {
-                              final match = customers.firstWhere((c) => c.id == val);
-                              _customerNameController.text = match.name;
-                              _customerPhoneController.text = match.phone;
-                            }
-                          });
-                        },
+                return Column(
+                  children: [
+                    DropdownButtonFormField<String>(
+                      decoration: const InputDecoration(
+                        labelText: 'Select Existing Customer',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.person_search),
+                        isDense: true,
                       ),
-                      const SizedBox(height: 12),
-                    ],
-                  );
-                },
-              ),
-            ],
+                      initialValue: _selectedCustomerId,
+                      items: [
+                        const DropdownMenuItem(value: null, child: Text('[+] Type New Customer Below')),
+                        ...customers.map(
+                          (c) => DropdownMenuItem(
+                            value: c.id,
+                            child: Text('${c.name} (${c.phone}) - Udhaar: Rs.${c.outstandingBalance.toStringAsFixed(0)}'),
+                          ),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        setState(() {
+                          _selectedCustomerId = val;
+                          if (val != null) {
+                            final match = customers.firstWhere((c) => c.id == val);
+                            _customerNameController.text = match.name;
+                            _customerPhoneController.text = match.phone;
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                );
+              },
+            ),
 
             // Customer Name & Phone
             Row(
